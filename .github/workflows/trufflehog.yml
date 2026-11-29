@@ -33,6 +33,8 @@ jobs:
       # The action already injects --fail; repeating it makes TruffleHog exit
       # with "flag 'fail' cannot be repeated".
       # Policy: rotate the credential; do not allowlist a real secret.
+      # The action already passes --fail; repeating it in extra_args errors with
+      # "flag 'fail' cannot be repeated" (exit 1) and never runs the scan.
       - name: TruffleHog OSS
         uses: trufflesecurity/trufflehog@4dd8831c5f12599465d4d45c3c447b4018a34c85 # v3.97.9
         with:
