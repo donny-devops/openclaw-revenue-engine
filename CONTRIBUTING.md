@@ -13,9 +13,9 @@ Thank you for considering contributing to this project! This document outlines t
 
 ## Development Setup
 
-This repo is a **Node/Express API** (`src/index.ts` + `src/server.ts`, listen `PORT` default **3000**) plus an **optional Python poll runner** (`main.py`). Full CI uses **Node 22.x**.
+This repo is a **Node/Express API** (`src/index.ts` + `src/server.ts`, listen `PORT` default **3000**, integer **1–65535**) plus an **optional Python poll runner** (`main.py`). Full CI uses **Node 22.x**. `.github/workflows/poll.yml` runs every **15 minutes**.
 
-It is **not** a Grafana/SQS stack and there is **no** `docker-compose.yml`. `.env.example` still lists `DATABASE_URL`, Redis, and `RATE_LIMIT_*`; those are unused under `src/`. The live limiter is hardcoded `express-rate-limit` (100/60s, webhook 30/60s). Ledger, usage, and SARA Plus orders are in-memory maps.
+It is **not** a Grafana/SQS stack and there is **no** `docker-compose.yml`. `.env.example` still lists `DATABASE_URL`, Redis, and `RATE_LIMIT_*`; those are unused under `src/`. The live limiter is hardcoded `express-rate-limit` (100/60s, webhook 30/60s). Ledger, usage, and SARA Plus orders are in-memory maps. Payment/order ids, usage tenant ids, MCP methods, Clerk Svix timestamps, and usage quantities are bounded in the route parsers — see [README.md](README.md).
 
 ```bash
 git clone https://github.com/donny-devops/openclaw-revenue-engine.git
@@ -32,7 +32,7 @@ curl -s http://localhost:3000/health
 npm test
 ```
 
-**Production Stripe fail-closed (H3):** if `NODE_ENV=production`, `src/billing/stripeClient.ts` throws at import unless `STRIPE_SECRET_KEY` starts with `sk_live_` or `rk_live_`. Do not expect simulated checkout in production. Operator auth (H4) returns 503 in production when both `OPERATOR_API_KEY` and `JWT_SECRET` are unset.
+**Production Stripe fail-closed (H3):** if `NODE_ENV=production`, `src/billing/stripeClient.ts` throws at import unless `STRIPE_SECRET_KEY` starts with `sk_live_` or `rk_live_`. Do not expect simulated checkout in production. Operator auth (H4) returns 503 in production when both `OPERATOR_API_KEY` and `JWT_SECRET` are unset. Invalid `PORT` (not an integer 1–65535) exits 1 before listen.
 
 Optional poll runner (does not load `config/lanes.yaml`):
 

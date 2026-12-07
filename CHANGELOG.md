@@ -21,8 +21,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Secrets-gated Railway deploy workflow and `railway.json` Dockerfile healthcheck config
 
 ### Changed
-- Rewrote README (and aligned CONTRIBUTING) with this checkout: Express API on `PORT` default 3000, SARA Plus seller-side routes, MCP tool list, poll runner (`python main.py --once --direct-api --poll-only`), and webhook `express.raw` mounting. Removed Grafana / SQS / OpenClaw gateway `:18789` / `src/engine` / `docker compose` claims.
+- Rewrote README (and aligned CONTRIBUTING) with this checkout: Express API on `PORT` default 3000 (integer 1–65535), SARA Plus seller-side routes, MCP tool list, poll runner (`python main.py --once --direct-api --poll-only` every **15 minutes**), webhook `express.raw` mounting, and Zod 4 `z.flattenError()` 400 bodies. Removed Grafana / SQS / OpenClaw gateway `:18789` / `src/engine` / `docker compose` claims.
 - Documented runtime constraints that already exist in code: in-memory payment/usage/SARA maps, no `docker-compose.yml`, unused `pg`/`ioredis` and unused `.env.example` `RATE_LIMIT_*` (live limiter is `express-rate-limit` 100/60s and webhook 30/60s in `src/index.ts`).
+- Poll workflow cadence is every 15 minutes (`cron: "*/15 * * * *"` in `.github/workflows/poll.yml`); a 5-minute schedule was retired as too chatty.
 - Switched CodeQL from GitHub Default Setup to Advanced Setup (workflow-driven) to eliminate `"analyses from advanced configurations cannot be processed"` errors
 
 ### Fixed
@@ -38,6 +39,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Security
 - Production Stripe fail-closed (**H3**): `src/billing/stripeClient.ts` throws at import unless `STRIPE_SECRET_KEY` is `sk_live_` / `rk_live_` when `NODE_ENV=production`. Simulated checkout is forbidden in production.
 - Router-level operator auth (**H4**): Bearer `OPERATOR_API_KEY` or JWT `JWT_SECRET`; both unset allows non-production and returns 503 in production.
+- Listen `PORT` must be an integer 1–65535 or the process exits 1; `SIGTERM`/`SIGINT` close the HTTP server (10s force).
+- Payment ids and SARA Plus order ids rejected unless `^[A-Za-z0-9_-]{1,128}$`. Usage `tenant_id` and SARA `order_ref` are `^[A-Za-z0-9_-]{1,64}$`. Usage `quantity` is finite, ≥ 0, ≤ 1e9. SARA notes ≤ 4000; reminder `stale_minutes` 1–10080.
+- MCP JSON-RPC `method` must match `^[A-Za-z][A-Za-z0-9_./-]{0,63}$`; `id` is a safe integer or a 1–128 character string.
+- Clerk Svix timestamps outside a 5-minute window fail verification (replay), even if HMAC would match.
+- Log sanitization: Clerk/merchant interpolations strip CR/LF; Stripe/Clerk error logs run through `redactSecrets`.
+- Route parsers use zod 4 `z.flattenError()` for `{ formErrors, fieldErrors }` 400 bodies.
 - TruffleHog OSS workflow fails the job on verified secrets (`extra_args: --results=verified --fail` in `.github/workflows/trufflehog.yml`). Policy: rotate the credential; do not allowlist a real secret. This does not claim the duplicate `--fail` CI flake is fixed.
 - Secret redaction for Stripe/GitHub tokens in webhook error logs
 - Timing-safe operator API key comparison

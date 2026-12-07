@@ -27,9 +27,10 @@ flowchart LR
   StripeWH --> Ledger
 ```
 
-- Listen port is `PORT`, default **3000** (`src/server.ts`). Dockerfile is `node:26-alpine`, `EXPOSE 3000`, healthcheck `GET /health`.
+- Listen port is `PORT`, default **3000** (`src/server.ts`). The value must be an integer **1–65535** or the process exits 1. `SIGTERM`/`SIGINT` close the HTTP server (10s force-exit). Dockerfile is `node:26-alpine`, `EXPOSE 3000`, healthcheck `GET /health`.
 - Webhook routes are mounted with `express.raw` **before** `express.json()`.
 - `revenueRouter.use('/sara-plus', saraPlusRouter)` is registered **before** operator auth. SARA Plus paths still exist even though `GET /` does not list them.
+- Invalid JSON bodies from the seven Zod parsers return **400** with `details` from `z.flattenError()` (`{ formErrors, fieldErrors }`).
 
 ---
 
@@ -82,21 +83,21 @@ Operator auth (`src/middleware/auth.ts`): `Authorization: Bearer $OPERATOR_API_K
 | `GET` | `/revenue/sara-plus/workflow` | public | Seller-side checklist (not on `GET /`) |
 | `POST` | `/revenue/sara-plus/handoff-draft` | public | Draft SMS/email copy without collecting secrets |
 | `POST` | `/revenue/sara-plus/review-action` | operator | Allowed seller work vs blocked PII/bypass |
-| `GET` | `/revenue/sara-plus/orders` | operator | List orders; `?reminders=true&stale_minutes=` |
-| `POST` | `/revenue/sara-plus/orders` | operator | Create tracked seller order |
-| `GET` | `/revenue/sara-plus/orders/:id` | operator | Fetch one order |
-| `PATCH` | `/revenue/sara-plus/orders/:id` | operator | Update order |
+| `GET` | `/revenue/sara-plus/orders` | operator | List orders; `?reminders=true&stale_minutes=` (`stale_minutes` 1–10080) |
+| `POST` | `/revenue/sara-plus/orders` | operator | Create tracked seller order. `order_ref` is `^[A-Za-z0-9_-]{1,64}$`; notes ≤ 4000; short fields ≤ 120 |
+| `GET` | `/revenue/sara-plus/orders/:id` | operator | Fetch one order. Id must match `^[A-Za-z0-9_-]{1,128}$` |
+| `PATCH` | `/revenue/sara-plus/orders/:id` | operator | Update order. Same id / field bounds as create |
 | `GET` | `/revenue/earnings` | operator | Collected / pending snapshot |
 | `GET` | `/revenue/payments` | operator | In-memory payment list |
-| `GET` | `/revenue/payments/:id` | operator | One payment |
-| `POST` | `/revenue/payments/:id/collect` | operator | Simulated collect; registered **only** when `NODE_ENV !== 'production'` |
-| `POST` | `/usage/events` | operator | Idempotent usage event |
-| `GET` | `/usage/summary` | operator | Optional `?tenant_id=` |
+| `GET` | `/revenue/payments/:id` | operator | One payment. Id must match `^[A-Za-z0-9_-]{1,128}$` or **400** |
+| `POST` | `/revenue/payments/:id/collect` | operator | Simulated collect; registered **only** when `NODE_ENV !== 'production'`. Same payment-id token rule |
+| `POST` | `/usage/events` | operator | Idempotent usage event. `tenant_id` `^[A-Za-z0-9_-]{1,64}$`; `quantity` finite ≥ 0 ≤ 1e9; `unit` ≤ 32; `idempotency_key` ≤ 128 |
+| `GET` | `/usage/summary` | operator | Optional `?tenant_id=` (same tenant token, else **400**) |
 | `GET` | `/mcp/tools` | public | Tool catalog |
-| `POST` | `/mcp` | operator | MCP JSON-RPC (`tools/list`, `initialize`, `tools/call`) |
-| `POST` | `/webhooks/stripe` | Stripe signature | Raw body; import-time Stripe env |
+| `POST` | `/mcp` | operator | MCP JSON-RPC (`tools/list`, `initialize`, `tools/call`). `method` must match `^[A-Za-z][A-Za-z0-9_./-]{0,63}$`; `id` is a safe integer or a 1–128 char string |
+| `POST` | `/webhooks/stripe` | Stripe signature | Raw body; import-time Stripe env. Error logs run through `redactSecrets` |
 | `POST` | `/webhooks/github` | `X-Hub-Signature-256` | Raw body; import-time `GITHUB_WEBHOOK_SECRET` |
-| `POST` | `/webhooks/clerk` | Svix or `x-service-signature` | Raw body; request-time Clerk/internal secrets |
+| `POST` | `/webhooks/clerk` | Svix or `x-service-signature` | Raw body; request-time Clerk/internal secrets. Svix `svix-timestamp` must be within **5 minutes** or verification fails (replay). Log fields strip CR/LF |
 
 ### Curl examples
 
@@ -153,7 +154,7 @@ Enabled services in `config/services.json`: `repo-triage`, `actions-debug`, `dev
 
 Seller-side only. The agent may run the seller checklist, send the official secure-link handoff, and track pending orders. The customer still enters SSN, DOB, payment, and ID auth on their own device.
 
-Compliance (`src/saraPlus/compliance.ts`) **403s** PII collection language and ID-auth / location bypass. Order notes and display names go through the same gate.
+Compliance (`src/saraPlus/compliance.ts`) **403s** PII collection language and ID-auth / location bypass. Order notes and display names go through the same gate. Order ids are `^[A-Za-z0-9_-]{1,128}$`; `order_ref` is `^[A-Za-z0-9_-]{1,64}$`; notes ≤ 4000 chars; reminder `stale_minutes` is 1–10080.
 
 ```bash
 curl -s http://localhost:3000/revenue/sara-plus/workflow
@@ -175,7 +176,7 @@ Skill: `skills/sara-plus-touchless/SKILL.md`.
 
 ## MCP tools
 
-Defined in `src/mcp/server.ts`. HTTP: `GET /mcp/tools`, `POST /mcp`. Stdio: `npm run mcp`.
+Defined in `src/mcp/server.ts`. HTTP: `GET /mcp/tools`, `POST /mcp`. Stdio: `npm run mcp`. `POST /mcp` rejects methods that are not a safe token (`^[A-Za-z][A-Za-z0-9_./-]{0,63}$`) and ids that are not a safe integer or a 1–128 character string.
 
 | Tool | Purpose |
 |------|---------|
@@ -195,7 +196,7 @@ Defined in `src/mcp/server.ts`. HTTP: `GET /mcp/tools`, `POST /mcp`. Stdio: `npm
 
 ## Poll runner
 
-`.github/workflows/poll.yml` runs every 5 minutes:
+`.github/workflows/poll.yml` runs every **15 minutes** (`cron: "*/15 * * * *"`; a 5-minute cadence was retired as too chatty):
 
 ```bash
 python main.py --once --direct-api --poll-only
@@ -220,7 +221,7 @@ Mounted in `src/index.ts` with `express.raw({ type: 'application/json', limit: '
 |------|--------|----------------|
 | `POST /webhooks/stripe` | `src/webhooks/stripe.webhook.ts` | `requireEnv('STRIPE_SECRET_KEY')` + `requireEnv('STRIPE_WEBHOOK_SECRET')` at import |
 | `POST /webhooks/github` | `src/webhooks/github.webhook.ts` | `requireEnv('GITHUB_WEBHOOK_SECRET')` at import |
-| `POST /webhooks/clerk` | `src/webhooks/clerk.webhook.ts` | `CLERK_WEBHOOK_SIGNING_SECRET` and/or `INTERNAL_SERVICE_SECRET` at request time; unset → 500 |
+| `POST /webhooks/clerk` | `src/webhooks/clerk.webhook.ts` | `CLERK_WEBHOOK_SIGNING_SECRET` and/or `INTERNAL_SERVICE_SECRET` at request time; unset → 500. Svix timestamps outside a 5-minute window fail verification |
 
 ---
 
@@ -228,7 +229,7 @@ Mounted in `src/index.ts` with `express.raw({ type: 'application/json', limit: '
 
 | Source | Used by |
 |--------|---------|
-| `PORT` (default 3000), `LOG_LEVEL`, `NODE_ENV` | HTTP server |
+| `PORT` (default 3000, integer 1–65535), `LOG_LEVEL`, `NODE_ENV` | HTTP server |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GITHUB_WEBHOOK_SECRET` | Import-time boot |
 | `STRIPE_MODE`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`, `PUBLIC_BASE_URL` | Checkout |
 | `OPERATOR_API_KEY`, `JWT_SECRET` | Operator routes |
@@ -245,11 +246,18 @@ Mounted in `src/index.ts` with `express.raw({ type: 'application/json', limit: '
 
 - **H3 — production Stripe fail-closed.** `src/billing/stripeClient.ts` throws at import if `NODE_ENV=production` and `STRIPE_SECRET_KEY` is not `sk_live_` / `rk_live_`. Simulated checkout is forbidden in production.
 - **H4 — operator auth.** Router-level `requireOperatorAuth` after the public revenue routes. Both secrets unset → allow in non-prod, **503** in production.
+- **Listen port.** `PORT` must be an integer 1–65535 (`src/server.ts`); invalid values exit 1. Shutdown on `SIGTERM`/`SIGINT` with a 10s force.
+- **Safe tokens.** Payment ids and SARA Plus order ids are `^[A-Za-z0-9_-]{1,128}$`. Usage `tenant_id` and SARA `order_ref` are `^[A-Za-z0-9_-]{1,64}$`. MCP methods are `^[A-Za-z][A-Za-z0-9_./-]{0,63}$`.
+- **Usage quantities.** `quantity` must be a finite number, ≥ 0, ≤ 1_000_000_000.
+- **Clerk replay.** Svix timestamps older or newer than 5 minutes fail verification even if the HMAC matches. Dedupe of `svix-id` is still an in-memory set (max 10_000).
+- **Log sanitization.** Clerk/merchant log interpolations strip CR/LF. Stripe and Clerk error logs run through `redactSecrets`.
+- **Zod 4.** Route parsers use `z.flattenError()` (not deprecated `ZodError.flatten()`).
 - **In-memory ledger.** Restarts drop payments, usage, Stripe/Clerk dedupe sets, and SARA Plus orders. This is not Postgres.
 - **No docker compose.** A multi-stage `Dockerfile` exists; compose/Postgres/Redis from older docs do not.
 - **Collect route is non-production only.** `POST /revenue/payments/:id/collect` is not registered when `NODE_ENV=production`.
 - **Rate limits are hardcoded.** Live limiter is 100/60s and webhook 30/60s, not `RATE_LIMIT_*`.
 - **Full CI** (`.github/workflows/ci.yml`) runs Node **22.x**.
+- **Poll runner** is every **15 minutes**, not 5.
 - **TruffleHog** (`.github/workflows/trufflehog.yml`) uses `extra_args: --results=verified --fail`. Verified secrets fail the job; rotate the credential and do not allowlist a live secret. This does **not** claim the duplicate `--fail` CI flake is fixed.
 - **GET `/` omits SARA Plus** even though `/revenue/sara-plus/*` is mounted.
 
@@ -261,7 +269,7 @@ Mounted in `src/index.ts` with `express.raw({ type: 'application/json', limit: '
 openclaw-revenue-engine/
 ├── src/
 │   ├── index.ts              # Express app, webhooks, routers, / and /health
-│   ├── server.ts             # listen(PORT ?? 3000)
+│   ├── server.ts             # listen(PORT default 3000; validate 1–65535)
 │   ├── routes/               # revenue, saraPlus, usage, mcp
 │   ├── billing/              # checkout, in-memory ledger, stripeClient, usageMeter
 │   ├── mcp/                  # JSON-RPC tools + stdio entry
