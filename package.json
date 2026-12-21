@@ -57,7 +57,10 @@
   "overrides": {
     "body-parser": "1.20.9",
     "qs": "6.16.1",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.20",
+    "test-exclude": {
+      "minimatch": "3.1.5"
+    }
   },
   "keywords": [
     "revenue-engine",
