@@ -19,6 +19,10 @@ module.exports = {
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
   },
+  // V8 coverage: the babel/istanbul provider instruments through test-exclude@6,
+  // which calls minimatch as a function and breaks under the repo-wide
+  // minimatch 11 override ("minimatch is not a function").
+  coverageProvider: 'v8',
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/**/*.d.ts',
