@@ -54,7 +54,10 @@ jobs:
           STRIPE_SECRET_KEY: sk_test_ci_placeholder
           STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
           GITHUB_WEBHOOK_SECRET: ci_github_webhook_placeholder
-        run: npm test
+        # Run with coverage so instrumentation breakage (and the thresholds in
+        # jest.config.js) is caught on every PR, not only by the weekly
+        # Extended Tests run; this also gives "Upload coverage" a report.
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build --if-present
