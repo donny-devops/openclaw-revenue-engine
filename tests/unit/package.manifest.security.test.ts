@@ -14,11 +14,15 @@ function expectVersionAtLeast(actual: string, minimum: string) {
   }
 }
 
-function packageVersionsFor(name: string): string[] {
+function packageVersionsFor(name: string, includeDev = false): string[] {
   return Object.entries(packageLock.packages as Record<string, LockPackage>)
     .filter(([packagePath, pkg]) => {
       const segments = packagePath.split('/');
-      return segments[segments.length - 1] === name && pkg?.dev !== true && typeof pkg?.version === 'string';
+      return (
+        segments[segments.length - 1] === name &&
+        (includeDev || pkg?.dev !== true) &&
+        typeof pkg?.version === 'string'
+      );
     })
     .map(([, pkg]) => pkg!.version as string);
 }
@@ -47,6 +51,12 @@ describe('package manifests security regression', () => {
     expect(zodVersions.length).toBeGreaterThan(0);
     zodVersions.forEach((version) => {
       expectVersionAtLeast(version, '4.6.6');
+    });
+
+    const crossSpawnVersions = packageVersionsFor('cross-spawn', true);
+    expect(crossSpawnVersions.length).toBeGreaterThan(0);
+    crossSpawnVersions.forEach((version) => {
+      expectVersionAtLeast(version, '7.1.1');
     });
   });
 });
