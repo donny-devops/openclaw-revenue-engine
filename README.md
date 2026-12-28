@@ -176,10 +176,15 @@ Lanes are fully configurable in `config/lanes.json`. Adjust pricing, response wi
 | `POST` | `/revenue/checkout` | Create a Stripe or simulated Checkout session |
 | `POST` | `/revenue/payments/:id/collect` | Complete a simulated payment (non-production) |
 | `GET` | `/revenue/earnings` | Operator earnings snapshot |
+| `GET` | `/revenue/analytics` | Operator revenue analytics: conversion funnel, per-lane/service revenue, daily trend, stale-checkout follow-up queue, customer reputation |
 | `POST` | `/usage/events` | Record metered usage |
 | `POST` | `/mcp` | MCP JSON-RPC tools for agents |
 
 Set `STRIPE_SECRET_KEY` to a live/test Stripe key for real collection. Placeholder keys automatically use simulated checkout. Operator routes accept `Authorization: Bearer $OPERATOR_API_KEY` or a JWT signed with `JWT_SECRET`.
+
+**Idempotent checkouts:** pass `idempotency_key` in the request body or an `Idempotency-Key` header to `POST /revenue/checkout`. Retries with the same key reuse the original payment and checkout URL instead of creating duplicate charges. Abandoned checkouts can be swept by calling `expireStalePendingPayments()` from the billing ledger (a future cron/queue hook can run this on a schedule).
+
+**Analytics query params:** `GET /revenue/analytics?follow_up_after_hours=N` (1–720, default 24) controls how old a pending payment must be to appear in the follow-up queue.
  
 ---
  
@@ -219,10 +224,10 @@ For the full security posture document, see [SECURITY.md](SECURITY.md).
 - [x] Lane-based request routing
 - [x] Multi-model AI support
 - [ ] Real-time earnings dashboard
-- [ ] Client reputation scoring
+- [x] Client reputation scoring
 - [ ] Automated follow-up workflows
 - [ ] Multi-agent support (route to specialized agents per service)
-- [ ] Analytics and conversion tracking
+- [x] Analytics and conversion tracking
 - [ ] ClawHub skill registry publication
  
 ---

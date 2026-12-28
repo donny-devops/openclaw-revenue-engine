@@ -72,7 +72,7 @@ This document tracks the planned development milestones for `openclaw-revenue-en
 **Goal:** Give operators visibility into earnings and platform revenue.
 
 - [ ] Earnings aggregation service
-- [ ] Revenue dashboard API endpoints
+- [x] Revenue dashboard API endpoints (`GET /revenue/analytics` — conversion funnel, lane/service breakdowns, daily trend, follow-up queue, customer reputation)
 - [ ] Operator summary reports (daily, weekly, monthly)
 - [ ] Export to CSV
 - [ ] OpenAPI / Swagger documentation for all endpoints

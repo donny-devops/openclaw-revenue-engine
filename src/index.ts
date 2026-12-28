@@ -3,9 +3,10 @@ import 'dotenv/config';
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
-import { createLogger, format, transports } from 'winston';
 
+import { logger } from './lib/logger';
 import { revenueRouter } from './routes/revenue';
 import { usageRouter } from './routes/usage';
 import { mcpRouter } from './routes/mcp';
@@ -13,18 +14,12 @@ import { stripeWebhookHandler } from './webhooks/stripe.webhook';
 import { githubWebhookHandler } from './webhooks/github.webhook';
 import { clerkWebhookHandler } from './webhooks/clerk.webhook';
 
-const logger = createLogger({
-  level: process.env.LOG_LEVEL ?? 'info',
-  format: format.combine(
-    format.timestamp(),
-    format.errors({ stack: true }),
-    format.json()
-  ),
-  transports: [new transports.Console()],
-});
-
 const app: Application = express();
 app.set('trust proxy', 1);
+
+app.use(morgan('combined', {
+  stream: { write: (message: string) => logger.info(message.trim()) },
+}));
 
 const globalLimiter = rateLimit({
   windowMs: 60_000,
@@ -89,6 +84,7 @@ app.get('/', (_req: Request, res: Response) => {
     agents: '/revenue/agents',
     checkout: '/revenue/checkout',
     earnings: '/revenue/earnings',
+    analytics: '/revenue/analytics',
     usage: '/usage/summary',
     mcp: '/mcp',
     openclaw: '/revenue/openclaw',

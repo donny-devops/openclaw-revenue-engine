@@ -80,6 +80,7 @@ describe('stripeWebhookHandler — invoice fallbacks and non-Error catch', () =>
   });
 
   let stripeWebhookHandler: (req: Request, res: Response) => void;
+  let logger: typeof import('../../src/lib/logger').logger;
 
   beforeAll(() => {
     process.env.STRIPE_SECRET_KEY = 'sk_test_fallbacks';
@@ -88,6 +89,8 @@ describe('stripeWebhookHandler — invoice fallbacks and non-Error catch', () =>
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const mod = require('../../src/webhooks/stripe.webhook') as typeof import('../../src/webhooks/stripe.webhook');
       stripeWebhookHandler = mod.stripeWebhookHandler;
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      logger = (require('../../src/lib/logger') as typeof import('../../src/lib/logger')).logger;
     });
   });
 
@@ -99,7 +102,7 @@ describe('stripeWebhookHandler — invoice fallbacks and non-Error catch', () =>
   }
 
   it('invoice.payment_succeeded with missing id falls back to "unknown"', () => {
-    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const logSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
     mockConstructEvent.mockReturnValueOnce({
       id: 'evt_fallback_1',
       type: 'invoice.payment_succeeded',
@@ -114,7 +117,7 @@ describe('stripeWebhookHandler — invoice fallbacks and non-Error catch', () =>
   });
 
   it('invoice.payment_failed with no next_payment_attempt falls back to "none"', () => {
-    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const logSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
     mockConstructEvent.mockReturnValueOnce({
       id: 'evt_fallback_2',
       type: 'invoice.payment_failed',
@@ -168,6 +171,7 @@ describe('stripeWebhookHandler — invoice fallbacks and non-Error catch', () =>
 
 describe('githubWebhookHandler — header normalisation and fallbacks', () => {
   let githubWebhookHandler: (req: Request, res: Response) => void;
+  let logger: typeof import('../../src/lib/logger').logger;
 
   beforeAll(() => {
     process.env.GITHUB_WEBHOOK_SECRET = GITHUB_TEST_WEBHOOK_SECRET;
@@ -175,6 +179,8 @@ describe('githubWebhookHandler — header normalisation and fallbacks', () => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const mod = require('../../src/webhooks/github.webhook') as typeof import('../../src/webhooks/github.webhook');
       githubWebhookHandler = mod.githubWebhookHandler;
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      logger = (require('../../src/lib/logger') as typeof import('../../src/lib/logger')).logger;
     });
   });
 
@@ -235,7 +241,7 @@ describe('githubWebhookHandler — header normalisation and fallbacks', () => {
         // x-github-delivery intentionally omitted to drive the `?? 'unknown'` branch
       },
     } as unknown as Request;
-    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => logger);
     const captured = mockResponse();
     githubWebhookHandler(req, captured.res as Response);
     expect(captured.statusCode).toBe(401);

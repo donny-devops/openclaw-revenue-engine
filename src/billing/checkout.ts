@@ -10,6 +10,7 @@ export interface CheckoutRequest extends PaidRequestInput {
   customer_email: string;
   success_url?: string;
   cancel_url?: string;
+  idempotency_key?: string;
 }
 
 export interface CheckoutResult {
@@ -43,11 +44,24 @@ export async function createLaneCheckout(input: CheckoutRequest): Promise<Checko
     currency,
     customer_email: input.customer_email,
     simulated,
+    idempotency_key: input.idempotency_key,
     metadata: {
       agent: agentPlan.primary.slug,
       source: input.source ?? 'api',
     },
   });
+
+  const replayed = { ...classification, assigned_agent: agentPlan.primary, agent_plan: agentPlan };
+  if (payment.checkout_url) {
+    // Idempotent replay: the original checkout already exists, return it
+    // instead of creating a duplicate (e.g. a second Stripe session).
+    return {
+      payment,
+      classification: replayed,
+      checkout_url: payment.checkout_url,
+      simulated: payment.simulated,
+    };
+  }
 
   if (simulated) {
     const checkoutUrl = `${optionalEnv('PUBLIC_BASE_URL', 'http://localhost:3000')}/revenue/payments/${payment.id}`;
@@ -57,14 +71,14 @@ export async function createLaneCheckout(input: CheckoutRequest): Promise<Checko
     });
     return {
       payment: updated,
-      classification: { ...classification, assigned_agent: agentPlan.primary, agent_plan: agentPlan },
+      classification: replayed,
       checkout_url: checkoutUrl,
       simulated: true,
     };
   }
 
   const stripe = getStripe();
-  const successUrl = (input.success_url ?? defaultSuccessUrl()).replace('{CHECKOUT_SESSION_ID}', '{CHECKOUT_SESSION_ID}');
+  const successUrl = input.success_url ?? defaultSuccessUrl();
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     customer_email: input.customer_email,
@@ -105,7 +119,7 @@ export async function createLaneCheckout(input: CheckoutRequest): Promise<Checko
 
   return {
     payment: updated,
-    classification: { ...classification, assigned_agent: agentPlan.primary, agent_plan: agentPlan },
+    classification: replayed,
     checkout_url: session.url,
     simulated: false,
   };
@@ -121,6 +135,12 @@ export function simulatePaymentCollection(paymentId: string): PaymentRecord {
   }
   if (!payment.simulated) {
     throw new Error('Only simulated payments can be completed locally');
+  }
+  if (payment.status === 'paid') {
+    return payment;
+  }
+  if (payment.status !== 'pending') {
+    throw new Error(`Cannot collect payment in status: ${payment.status}`);
   }
   return markPaymentStatus(paymentId, 'paid');
 }

@@ -2,6 +2,7 @@ import { newId } from '../lib/ids';
 import { EarningsSnapshot, PaymentRecord, PaymentStatus } from './types';
 
 const payments = new Map<string, PaymentRecord>();
+const paymentsByIdempotencyKey = new Map<string, string>();
 const processedStripeEvents = new Set<string>();
 
 const nowIso = (): string => new Date().toISOString();
@@ -13,7 +14,18 @@ const clone = (record: PaymentRecord): PaymentRecord => ({
 
 export function resetLedger(): void {
   payments.clear();
+  paymentsByIdempotencyKey.clear();
   processedStripeEvents.clear();
+}
+
+/**
+ * Look up a payment created with the given idempotency key. Retried
+ * checkouts reuse the original payment instead of creating duplicates.
+ */
+export function findPaymentByIdempotencyKey(key: string): PaymentRecord | undefined {
+  const id = paymentsByIdempotencyKey.get(key);
+  const record = id ? payments.get(id) : undefined;
+  return record ? clone(record) : undefined;
 }
 
 export function rememberStripeEvent(eventId: string): boolean {
@@ -32,8 +44,14 @@ export function createPayment(input: {
   checkout_url?: string;
   stripe_session_id?: string;
   simulated: boolean;
+  idempotency_key?: string;
   metadata?: Record<string, string>;
 }): PaymentRecord {
+  if (input.idempotency_key) {
+    const existing = findPaymentByIdempotencyKey(input.idempotency_key);
+    if (existing) return existing;
+  }
+
   const timestamp = nowIso();
   const record: PaymentRecord = {
     id: newId('pay'),
@@ -46,11 +64,15 @@ export function createPayment(input: {
     checkout_url: input.checkout_url,
     stripe_session_id: input.stripe_session_id,
     simulated: input.simulated,
+    idempotency_key: input.idempotency_key,
     created_at: timestamp,
     updated_at: timestamp,
     metadata: input.metadata ?? {},
   };
   payments.set(record.id, record);
+  if (record.idempotency_key) {
+    paymentsByIdempotencyKey.set(record.idempotency_key, record.id);
+  }
   return clone(record);
 }
 
@@ -146,4 +168,26 @@ export function getEarningsSnapshot(currency = 'usd'): EarningsSnapshot {
     collected_usd: collectedCents / 100,
     payments: records.length,
   };
+}
+
+/**
+ * Cancel pending payments older than maxAgeMs (abandoned checkouts).
+ * Returns the payments that were expired. Unpaid, stale checkouts are not
+ * revenue — expiring them keeps earnings and conversion metrics honest and
+ * surfaces real follow-up candidates.
+ */
+export function expireStalePendingPayments(maxAgeMs: number, nowMs = Date.now()): PaymentRecord[] {
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs < 0) {
+    throw new Error('maxAgeMs must be a non-negative finite number');
+  }
+  const expired: PaymentRecord[] = [];
+  for (const record of payments.values()) {
+    if (record.status !== 'pending') continue;
+    if (nowMs - Date.parse(record.created_at) >= maxAgeMs) {
+      expired.push(markPaymentStatus(record.id, 'canceled', {
+        metadata: { expired_reason: 'abandoned_checkout' },
+      }));
+    }
+  }
+  return expired;
 }

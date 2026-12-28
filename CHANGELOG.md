@@ -19,16 +19,26 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - OpenSSF Scorecard workflow, Trivy secret scanning, CodeQL Python analysis, and Gitleaks allowlists for documented placeholders
 - Poll runner classification handoff to the revenue engine via `REVENUE_ENGINE_URL`
 - Secrets-gated Railway deploy workflow and `railway.json` Dockerfile healthcheck config
+- Revenue analytics API (`GET /revenue/analytics`, operator-authed): conversion funnel, per-lane/service revenue breakdowns, daily collection trend, stale-checkout follow-up queue, and per-customer reputation
+- Customer reputation scoring (`src/revenue/reputation.ts`): deterministic 0–100 score with `trusted`/`standard`/`at_risk`/`new` tiers from payment history
+- Checkout idempotency via an `idempotency_key` body field or `Idempotency-Key` header — retries reuse the original payment instead of creating duplicate charges
+- Abandoned-checkout lifecycle: `expireStalePendingPayments()` cancels pending payments past a configurable age and tags them `expired_reason=abandoned_checkout`
+- MCP tools `get_analytics` and `list_payment_follow_ups` so agents can self-serve revenue intelligence and nudge stale payers
+- `docker-compose.yml` restoring the documented `docker compose up -d` quickstart (engine + Postgres + Redis with healthchecks and named volumes)
 
 ### Fixed
 - Replaced broken Full CI workflow (invalid nested YAML, Rust jobs on a Node repo, missing `test:api`/`test:contract` scripts, unconditional Railway deploys)
 - Made `npm run clean` work on Windows
 - Stripe and GitHub webhook handlers now persist collection state instead of only logging
+- Removed a no-op `success_url` rewrite in checkout session creation
+- Simulated collection is now idempotent (re-collecting a paid payment returns it unchanged) and refuses payments in `failed`/`canceled` status
 
 ### Security
 - Secret redaction for Stripe/GitHub tokens in webhook error logs
 - Timing-safe operator API key comparison
 - Trust-proxy enabled for accurate rate limiting behind Railway/CDN
+- All webhook and merchant-service logging routed through the shared structured Winston logger (`src/lib/logger.ts`), removing unstructured `console.*` output; HTTP request logging via morgan
+- Cleared the cross-spawn (critical), semver (ReDoS), and minimatch advisories: applied `npm audit fix` and bumped the pinned `minimatch` override 11.0.1 → 11.0.28 — `npm audit` now reports 0 vulnerabilities
 
 
 ### Fixed

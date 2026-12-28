@@ -13,6 +13,7 @@ export interface PaymentRecord {
   stripe_invoice_id?: string;
   checkout_url?: string;
   simulated: boolean;
+  idempotency_key?: string;
   created_at: string;
   updated_at: string;
   metadata: Record<string, string>;
