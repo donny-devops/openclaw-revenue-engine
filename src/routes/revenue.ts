@@ -6,6 +6,7 @@ import { createLaneCheckout, simulatePaymentCollection } from '../billing/checko
 import { getEarningsSnapshot, getPayment, listPayments } from '../billing/ledger';
 import { requireOperatorAuth } from '../middleware/auth';
 import { loadOpenClawConfig } from '../revenue/config';
+import { buildPaymentAnalytics } from '../revenue/analytics';
 import {
   classifyPaidRequest,
   getRevenueSummary,
@@ -27,7 +28,12 @@ const checkoutSchema = paidRequestSchema.extend({
   customer_email: z.email(),
   success_url: z.url().optional(),
   cancel_url: z.url().optional(),
+  idempotency_key: z.string().min(1).max(128).optional(),
 });
+
+const idempotencyKeyHeader = z.string().min(1).max(128);
+
+const followUpHoursQuery = z.coerce.number().int().min(1).max(720).optional();
 
 const paymentIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 
@@ -94,8 +100,18 @@ revenueRouter.post('/checkout', async (req: Request, res: Response) => {
     return;
   }
 
+  const headerKey = req.header('idempotency-key');
+  const headerParsed = headerKey === undefined ? undefined : idempotencyKeyHeader.safeParse(headerKey);
+  if (headerParsed !== undefined && !headerParsed.success) {
+    res.status(400).json({ error: 'Invalid Idempotency-Key header', details: z.flattenError(headerParsed.error) });
+    return;
+  }
+
   try {
-    const checkout = await createLaneCheckout(parsed.data);
+    const checkout = await createLaneCheckout({
+      ...parsed.data,
+      idempotency_key: parsed.data.idempotency_key ?? headerParsed?.data,
+    });
     res.status(201).json(checkout);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown checkout error';
@@ -112,6 +128,16 @@ revenueRouter.get('/earnings', (_req: Request, res: Response) => {
 
 revenueRouter.get('/payments', (_req: Request, res: Response) => {
   res.json({ payments: listPayments() });
+});
+
+revenueRouter.get('/analytics', (req: Request, res: Response) => {
+  const hoursParsed = followUpHoursQuery.safeParse(req.query.follow_up_after_hours ?? undefined);
+  if (!hoursParsed.success) {
+    res.status(400).json({ error: 'follow_up_after_hours must be an integer between 1 and 720' });
+    return;
+  }
+  const followUpAfterMs = hoursParsed.data !== undefined ? hoursParsed.data * 60 * 60 * 1000 : undefined;
+  res.json({ analytics: buildPaymentAnalytics(listPayments(), { followUpAfterMs }) });
 });
 
 revenueRouter.get('/payments/:id', (req: Request, res: Response) => {

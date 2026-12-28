@@ -5,6 +5,7 @@ import {
   provisionMerchantFromOrgMembership,
   syncMerchantSubscription,
 } from '../services/merchant.service';
+import { logger } from '../lib/logger';
 import { redactSecrets } from '../security/redact';
 
 const processedEvents = new Set<string>();
@@ -123,14 +124,14 @@ export async function clerkWebhookHandler(
   const rawBody = req.body as Buffer;
 
   if (!secret && !process.env.INTERNAL_SERVICE_SECRET) {
-    console.error('Neither CLERK_WEBHOOK_SIGNING_SECRET nor INTERNAL_SERVICE_SECRET is configured — refusing webhook');
+    logger.error('Neither CLERK_WEBHOOK_SIGNING_SECRET nor INTERNAL_SERVICE_SECRET is configured — refusing webhook');
     res.status(500).json({ error: 'Webhook verification not configured' });
     return;
   }
 
   const isValid = verifySvixSignature(rawBody, req.headers, secret);
   if (!isValid) {
-    console.error('Clerk webhook signature verification failed');
+    logger.error('Clerk webhook signature verification failed');
     res.status(400).json({ error: 'Webhook signature verification failed' });
     return;
   }
@@ -150,7 +151,7 @@ export async function clerkWebhookHandler(
     return;
   }
 
-  console.log(`Clerk webhook received: ${safeLog(event.type)} [${safeLog(svixId)}]`);
+  logger.info(`Clerk webhook received: ${safeLog(event.type)} [${safeLog(svixId)}]`);
 
   try {
     switch (event.type) {
@@ -204,13 +205,13 @@ export async function clerkWebhookHandler(
       }
 
       default:
-        console.log(`Unhandled Clerk event: ${safeLog(event.type)}`);
+        logger.info(`Unhandled Clerk event: ${safeLog(event.type)}`);
         res.status(200).json({ received: true, eventType: event.type, status: 'ignored' });
         return;
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error(`Error processing Clerk webhook ${safeLog(event.type)}: ${redactSecrets(message)}`);
+    logger.error(`Error processing Clerk webhook ${safeLog(event.type)}: ${redactSecrets(message)}`);
     res.status(500).json({ error: 'Internal webhook processing error' });
   }
 }

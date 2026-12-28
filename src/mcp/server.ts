@@ -1,6 +1,7 @@
 import { assignAgents, listEnabledAgents } from '../agents/orchestrator';
 import { createLaneCheckout } from '../billing/checkout';
 import { getEarningsSnapshot, listPayments } from '../billing/ledger';
+import { buildPaymentAnalytics } from '../revenue/analytics';
 import { classifyPaidRequest, listRevenueLanes, listRevenueServices } from '../revenue/serviceCatalog';
 import {
   createSaraPlusOrder,
@@ -87,6 +88,26 @@ const tools: McpTool[] = [
     name: 'get_earnings',
     description: 'Return collected and pending revenue from the payment ledger.',
     inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_analytics',
+    description: 'Return revenue analytics: conversion funnel, per-lane/service breakdowns, daily collection trend, stale-checkout follow-up queue, and customer reputation scores.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        follow_up_after_hours: { type: 'number' },
+      },
+    },
+  },
+  {
+    name: 'list_payment_follow_ups',
+    description: 'List stale pending payments that need a customer follow-up nudge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        follow_up_after_hours: { type: 'number' },
+      },
+    },
   },
   {
     name: 'list_payments',
@@ -179,6 +200,17 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
     }
     case 'get_earnings':
       return { earnings: getEarningsSnapshot() };
+    case 'get_analytics': {
+      const hours = typeof args.follow_up_after_hours === 'number' ? args.follow_up_after_hours : undefined;
+      const followUpAfterMs = hours !== undefined && hours > 0 ? hours * 60 * 60 * 1000 : undefined;
+      return { analytics: buildPaymentAnalytics(listPayments(), { followUpAfterMs }) };
+    }
+    case 'list_payment_follow_ups': {
+      const hours = typeof args.follow_up_after_hours === 'number' ? args.follow_up_after_hours : undefined;
+      const followUpAfterMs = hours !== undefined && hours > 0 ? hours * 60 * 60 * 1000 : undefined;
+      const analytics = buildPaymentAnalytics(listPayments(), { followUpAfterMs });
+      return { follow_ups: analytics.follow_ups };
+    }
     case 'list_payments':
       return { payments: listPayments() };
     case 'sara_plus_workflow':

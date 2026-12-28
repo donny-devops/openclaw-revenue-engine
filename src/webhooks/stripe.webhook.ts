@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import Stripe from 'stripe';
 
 import { requireEnv } from '../lib/env';
+import { logger } from '../lib/logger';
 import {
   findPaymentByStripeSession,
   getPayment,
@@ -65,7 +66,7 @@ export function stripeWebhookHandler(
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error(`Stripe webhook signature verification failed: ${redactSecrets(message)}`);
+    logger.error(`Stripe webhook signature verification failed: ${redactSecrets(message)}`);
     res.status(400).json({ error: `Webhook signature verification failed: ${message}` });
     return;
   }
@@ -75,7 +76,7 @@ export function stripeWebhookHandler(
     return;
   }
 
-  console.log(`Stripe webhook received: ${event.type} [${event.id}]`);
+  logger.info(`Stripe webhook received: ${event.type} [${event.id}]`);
 
   try {
     // Using Stripe.DiscriminatedEvent narrowing — no redundant type assertions needed.
@@ -99,12 +100,12 @@ export function stripeWebhookHandler(
         handleCheckoutCompleted(event.data.object);
         break;
       default:
-        console.log(`Unhandled Stripe event type: ${event.type}`);
+        logger.info(`Unhandled Stripe event type: ${event.type}`);
     }
     res.status(200).json({ received: true, eventType: event.type });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error(`Error processing Stripe webhook ${event.type}: ${message}`);
+    logger.error(`Error processing Stripe webhook ${event.type}: ${message}`);
     res.status(500).json({ error: 'Internal webhook processing error' });
   }
 }
@@ -114,28 +115,28 @@ export function stripeWebhookHandler(
 // ---------------------------------------------------------------------------
 
 function handleSubscriptionCreated(subscription: Stripe.Subscription): void {
-  console.log(`New subscription created: ${subscription.id}`);
-  console.log(`Customer: ${String(subscription.customer)}`);
-  console.log(`Status: ${subscription.status}`);
+  logger.info(`New subscription created: ${subscription.id}`);
+  logger.info(`Customer: ${String(subscription.customer)}`);
+  logger.info(`Status: ${subscription.status}`);
   // TODO: Provision access, update DB, send welcome email
 }
 
 function handleSubscriptionUpdated(subscription: Stripe.Subscription): void {
-  console.log(`Subscription updated: ${subscription.id}`);
-  console.log(`New status: ${subscription.status}`);
+  logger.info(`Subscription updated: ${subscription.id}`);
+  logger.info(`New status: ${subscription.status}`);
   // TODO: Update access level, sync plan changes to DB
 }
 
 function handleSubscriptionDeleted(subscription: Stripe.Subscription): void {
-  console.log(`Subscription cancelled: ${subscription.id}`);
-  console.log(`Customer: ${String(subscription.customer)}`);
+  logger.info(`Subscription cancelled: ${subscription.id}`);
+  logger.info(`Customer: ${String(subscription.customer)}`);
   // TODO: Revoke access, update DB, send cancellation confirmation
 }
 
 function handlePaymentSucceeded(invoice: Stripe.Invoice): void {
-  console.log(`Payment succeeded for invoice: ${invoice.id ?? 'unknown'}`);
-  console.log(`Amount: ${invoice.amount_paid} ${invoice.currency}`);
-  console.log(`Customer: ${String(invoice.customer)}`);
+  logger.info(`Payment succeeded for invoice: ${invoice.id ?? 'unknown'}`);
+  logger.info(`Amount: ${invoice.amount_paid} ${invoice.currency}`);
+  logger.info(`Customer: ${String(invoice.customer)}`);
   if (invoice.id) {
     recordInvoicePayment({
       stripe_invoice_id: invoice.id,
@@ -148,9 +149,9 @@ function handlePaymentSucceeded(invoice: Stripe.Invoice): void {
 }
 
 function handlePaymentFailed(invoice: Stripe.Invoice): void {
-  console.log(`Payment failed for invoice: ${invoice.id ?? 'unknown'}`);
-  console.log(`Customer: ${String(invoice.customer)}`);
-  console.log(`Next retry: ${invoice.next_payment_attempt ?? 'none'}`);
+  logger.info(`Payment failed for invoice: ${invoice.id ?? 'unknown'}`);
+  logger.info(`Customer: ${String(invoice.customer)}`);
+  logger.info(`Next retry: ${invoice.next_payment_attempt ?? 'none'}`);
   if (invoice.id) {
     recordInvoicePayment({
       stripe_invoice_id: invoice.id,
@@ -163,9 +164,9 @@ function handlePaymentFailed(invoice: Stripe.Invoice): void {
 }
 
 function handleCheckoutCompleted(session: Stripe.Checkout.Session): void {
-  console.log(`Checkout session completed: ${session.id}`);
-  console.log(`Customer: ${String(session.customer)}`);
-  console.log(`Payment status: ${session.payment_status}`);
+  logger.info(`Checkout session completed: ${session.id}`);
+  logger.info(`Customer: ${String(session.customer)}`);
+  logger.info(`Payment status: ${session.payment_status}`);
   const paymentId = session.metadata?.payment_id;
   const existing = (paymentId ? getPayment(paymentId) : undefined) ?? findPaymentByStripeSession(session.id);
   if (!existing) {

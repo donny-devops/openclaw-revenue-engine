@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 
 import { requireEnv } from '../lib/env';
+import { logger } from '../lib/logger';
 
 const githubWebhookSecret = requireEnv('GITHUB_WEBHOOK_SECRET');
 
@@ -57,7 +58,7 @@ export function githubWebhookHandler(
   );
 
   if (!isValid) {
-    console.error(`GitHub webhook signature mismatch for delivery ${delivery ?? 'unknown'}`);
+    logger.error(`GitHub webhook signature mismatch for delivery ${delivery ?? 'unknown'}`);
     res.status(401).json({ error: 'Invalid webhook signature' });
     return;
   }
@@ -67,7 +68,7 @@ export function githubWebhookHandler(
       ? (JSON.parse(req.body.toString('utf8')) as Record<string, unknown>)
       : (req.body as Record<string, unknown>);
 
-  console.log(`GitHub webhook received: ${eventName} [delivery: ${delivery ?? 'unknown'}]`);
+  logger.info(`GitHub webhook received: ${eventName} [delivery: ${delivery ?? 'unknown'}]`);
 
   try {
     switch (eventName) {
@@ -87,10 +88,10 @@ export function githubWebhookHandler(
         handleRepositoryDispatch(payload);
         break;
       case 'ping':
-        console.log('GitHub webhook ping received - connection verified');
+        logger.info('GitHub webhook ping received - connection verified');
         break;
       default:
-        console.log(`Unhandled GitHub event: ${eventName}`);
+        logger.info(`Unhandled GitHub event: ${eventName}`);
     }
     res.status(200).json({
       received: true,
@@ -99,7 +100,7 @@ export function githubWebhookHandler(
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
-    console.error(`Error processing GitHub webhook ${eventName}: ${message}`);
+    logger.error(`Error processing GitHub webhook ${eventName}: ${message}`);
     res.status(500).json({ error: 'Internal webhook processing error' });
   }
 }
@@ -134,7 +135,7 @@ function handlePushEvent(payload: Record<string, unknown>): void {
   const ref = String(payload['ref']);
   const repo = String((payload['repository'] as Record<string, unknown>)['full_name']);
   const pusher = String((payload['pusher'] as Record<string, unknown>)['name']);
-  console.log(`Push to ${repo} on ${ref} by ${pusher}`);
+  logger.info(`Push to ${repo} on ${ref} by ${pusher}`);
   // TODO: Trigger deployment pipeline, invalidate caches, notify team
 }
 
@@ -144,7 +145,7 @@ function handlePullRequestEvent(payload: Record<string, unknown>): void {
   const number = pr['number'] as number;
   const title = String(pr['title']);
   const repo = String((payload['repository'] as Record<string, unknown>)['full_name']);
-  console.log(`PR #${number} ${action} in ${repo}: ${title}`);
+  logger.info(`PR #${number} ${action} in ${repo}: ${title}`);
   // TODO: Update review status, trigger preview deploys, notify Slack
 }
 
@@ -153,7 +154,7 @@ function handleReleaseEvent(payload: Record<string, unknown>): void {
   const release = payload['release'] as Record<string, unknown>;
   const tag = String(release['tag_name']);
   const repo = String((payload['repository'] as Record<string, unknown>)['full_name']);
-  console.log(`Release ${action}: ${tag} in ${repo}`);
+  logger.info(`Release ${action}: ${tag} in ${repo}`);
   // TODO: Trigger production deploy, update changelog, notify stakeholders
 }
 
@@ -163,14 +164,14 @@ function handleWorkflowRunEvent(payload: Record<string, unknown>): void {
   const status = String(run['status']);
   const conclusion = String(run['conclusion']);
   const repo = String((payload['repository'] as Record<string, unknown>)['full_name']);
-  console.log(`Workflow "${name}" in ${repo}: ${status} / ${conclusion}`);
+  logger.info(`Workflow "${name}" in ${repo}: ${status} / ${conclusion}`);
   // TODO: Alert on failures, update status dashboards
 }
 
 function handleRepositoryDispatch(payload: Record<string, unknown>): void {
   const eventType = String(payload['action']);
   const clientPayload = payload['client_payload'] as Record<string, unknown>;
-  console.log(`repository_dispatch event: ${eventType}`);
-  console.log('Client payload:', JSON.stringify(clientPayload, null, 2));
+  logger.info(`repository_dispatch event: ${eventType}`);
+  logger.info('Client payload:', JSON.stringify(clientPayload, null, 2));
   // TODO: Handle custom dispatch events (e.g., deploy-staging, run-smoke-tests)
 }

@@ -1,4 +1,5 @@
 import { getStripe, isSimulatedStripe } from '../billing/stripeClient';
+import { logger } from '../lib/logger';
 
 /** Strip newlines so user-controlled values cannot forge log lines. */
 const safeLog = (v: unknown): string => String(v ?? '').replace(/[\r\n]/g, ' ');
@@ -68,7 +69,7 @@ export async function provisionMerchantFromOrgMembership(
         });
         stripeCustomerId = customer.id;
       } catch (err) {
-        console.warn(`[MerchantService] Stripe customer creation fallback:`, err);
+        logger.warn(`[MerchantService] Stripe customer creation fallback:`, { message: err instanceof Error ? err.message : String(err) });
         stripeCustomerId = `cus_fallback_${Date.now()}`;
       }
     }
@@ -92,7 +93,7 @@ export async function provisionMerchantFromOrgMembership(
   merchantsByOrgId.set(params.orgId, merchant);
   merchantsById.set(merchant.id, merchant);
 
-  console.log(`[MerchantService] Provisioned merchant ${safeLog(merchant.id)} for Clerk Org ${safeLog(params.orgId)} (Stripe Customer: ${safeLog(stripeCustomerId)})`);
+  logger.info(`[MerchantService] Provisioned merchant ${safeLog(merchant.id)} for Clerk Org ${safeLog(params.orgId)} (Stripe Customer: ${safeLog(stripeCustomerId)})`);
   return merchant;
 }
 
@@ -136,7 +137,7 @@ export async function syncMerchantSubscription(
   merchantsByOrgId.set(merchant.clerkOrgId, merchant);
   merchantsById.set(merchant.id, merchant);
 
-  console.log(`[MerchantService] Updated subscription for merchant ${safeLog(merchant.id)}: status=${safeLog(merchant.subscriptionStatus)}, tier=${safeLog(merchant.subscriptionTier)}`);
+  logger.info(`[MerchantService] Updated subscription for merchant ${safeLog(merchant.id)}: status=${safeLog(merchant.subscriptionStatus)}, tier=${safeLog(merchant.subscriptionTier)}`);
   return merchant;
 }
 
