@@ -258,7 +258,7 @@ Mounted in `src/index.ts` with `express.raw({ type: 'application/json', limit: '
 - **Rate limits are hardcoded.** Live limiter is 100/60s and webhook 30/60s, not `RATE_LIMIT_*`.
 - **Full CI** (`.github/workflows/ci.yml`) runs Node **22.x**.
 - **Poll runner** is every **15 minutes**, not 5.
-- **TruffleHog** (`.github/workflows/trufflehog.yml`) uses `extra_args: --results=verified --fail`. Verified secrets fail the job; rotate the credential and do not allowlist a live secret. This does **not** claim the duplicate `--fail` CI flake is fixed.
+- **TruffleHog** (`.github/workflows/trufflehog.yml`) uses `extra_args: --results=verified` only. The action already injects `--fail`; repeating `--fail` makes TruffleHog exit with `flag 'fail' cannot be repeated`. Verified secrets fail the job; rotate the credential and do not allowlist a live secret.
 - **GET `/` omits SARA Plus** even though `/revenue/sara-plus/*` is mounted.
 
 ---
