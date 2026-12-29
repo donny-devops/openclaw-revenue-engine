@@ -1,6 +1,7 @@
 import request from 'supertest';
 
 import { PaymentRecord } from '../../src/billing/types';
+import { resetCheckoutInFlight } from '../../src/billing/checkout';
 import { resetLedger } from '../../src/billing/ledger';
 import { buildPaymentAnalytics } from '../../src/revenue/analytics';
 import { scoreCustomer } from '../../src/revenue/reputation';
@@ -135,6 +136,7 @@ describe('scoreCustomer', () => {
 describe('GET /revenue/analytics', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
   });
 
   it('requires operator authentication', async () => {
@@ -174,6 +176,7 @@ describe('GET /revenue/analytics', () => {
 describe('MCP analytics tools', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
   });
 
   it('lists the new tools', async () => {

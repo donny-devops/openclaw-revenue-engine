@@ -1,5 +1,6 @@
 import request from 'supertest';
 
+import { resetCheckoutInFlight } from '../../src/billing/checkout';
 import { resetLedger } from '../../src/billing/ledger';
 import { resetUsageMeter } from '../../src/billing/usageMeter';
 import { operatorAuthHeaders } from '../helpers/operatorAuth';
@@ -18,6 +19,7 @@ import app from '../../src/index';
 describe('money collection routes', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
     resetUsageMeter();
   });
 

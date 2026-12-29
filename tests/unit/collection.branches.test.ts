@@ -4,7 +4,7 @@ import request from 'supertest';
 
 import { requireOperatorAuth } from '../../src/middleware/auth';
 import { getAgent } from '../../src/agents/orchestrator';
-import { createLaneCheckout, simulatePaymentCollection } from '../../src/billing/checkout';
+import { createLaneCheckout, resetCheckoutInFlight, simulatePaymentCollection } from '../../src/billing/checkout';
 import {
   createPayment,
   findPaymentByStripeSession,
@@ -43,6 +43,7 @@ import app from '../../src/index';
 describe('live Stripe checkout and error branches', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
     resetUsageMeter();
     resetStripeClient();
     mockCreateSession.mockReset();

@@ -12,7 +12,7 @@ import {
   rememberStripeEvent,
   resetLedger,
 } from '../../src/billing/ledger';
-import { createLaneCheckout, simulatePaymentCollection } from '../../src/billing/checkout';
+import { createLaneCheckout, resetCheckoutInFlight, simulatePaymentCollection } from '../../src/billing/checkout';
 import { getUsageSummary, recordUsageEvent, resetUsageMeter } from '../../src/billing/usageMeter';
 import { handleMcpRequest, listMcpTools } from '../../src/mcp/server';
 import { redactCustomerPii, scanRawPii } from '../../src/saraPlus';
@@ -65,6 +65,7 @@ describe('agent orchestrator', () => {
 describe('billing ledger and usage', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
     resetUsageMeter();
   });
 
@@ -124,6 +125,7 @@ describe('billing ledger and usage', () => {
 describe('checkout collection', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
     process.env.NODE_ENV = 'test';
     process.env.STRIPE_SECRET_KEY = 'sk_test_fixture_key_00000000000000';
   });
@@ -191,6 +193,7 @@ describe('operator auth', () => {
 describe('MCP server', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
   });
 
   it('lists tools and classifies paid requests', async () => {

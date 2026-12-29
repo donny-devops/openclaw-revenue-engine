@@ -1,5 +1,6 @@
 import request from 'supertest';
 
+import { resetCheckoutInFlight } from '../../src/billing/checkout';
 import {
   createPayment,
   expireStalePendingPayments,
@@ -24,6 +25,7 @@ import app from '../../src/index';
 describe('checkout idempotency', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
   });
 
   it('reuses the same payment when the body idempotency_key repeats', async () => {
@@ -96,6 +98,7 @@ describe('checkout idempotency', () => {
 describe('stale pending payment expiry', () => {
   beforeEach(() => {
     resetLedger();
+    resetCheckoutInFlight();
   });
 
   it('cancels abandoned pending payments and leaves paid ones alone', () => {
